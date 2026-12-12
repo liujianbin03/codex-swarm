@@ -1,17 +1,17 @@
 # Swarm for Codex
 
-**简体中文** · [English](README.en.md)　|　[快速开始](#快速开始) · [工作流程](#工作流程) · [实跑示例](#实跑示例) · [v2.2](https://github.com/liujianbin03/codex-swarm/releases/tag/v2.2)
+**简体中文** · [English](README.en.md)　|　[快速开始](#快速开始) · [工作流程](#工作流程) · [联动 agy](#联动-agy) · [实跑示例](#实跑示例) · [v2.4](skills/swarm/SKILL.md)
 
-用 `$swarm` 把一个开发需求拆成可以并行的任务。协调者为每项任务选择模型、划定文件修改范围，再把各项结果放在一起验收。
+告诉 `$swarm` 你要做什么。协调者按依赖关系分配工作、为每个文件指定一名负责人，再把各项结果放在一起验收。v2.4 在已授权的项目中主动联合 Codex 和 agy 开发，无需指定人数。
 
 例如，改三个文件里的按钮文案可以交给 Sol。只改一个函数，但要保证并发重试不重复扣款，就交给 Astra Medium。**Swarm 按每项工作的实际难度选择模型。**
 
 ## 快速开始
 
-在支持子智能体的 Codex 环境中，把下面这行发给 Codex，安装 [v2.2](https://github.com/liujianbin03/codex-swarm/tree/v2.2/skills/swarm)。
+在支持子智能体的 Codex 环境中发送以下请求，从 `main` 安装 Swarm。仅使用 Codex 时无需安装 agy。
 
 ```text
-$skill-installer 请安装 https://github.com/liujianbin03/codex-swarm/tree/v2.2/skills/swarm
+$skill-installer 请安装 https://github.com/liujianbin03/codex-swarm/tree/main/skills/swarm
 ```
 
 在项目里新开对话，输入 `$swarm` 和任务。技能仅在显式调用时启用。若未出现在技能列表中，重启 Codex 后再试。
@@ -25,13 +25,19 @@ $swarm 修复断线重连后消息重复显示的问题。并行检查日志和�
 
 ```mermaid
 flowchart TD
-    A(["协调者分配任务和文件"])
+    A(["按依赖和文件范围选择就绪任务"])
     A --> B["Terra<br/>只读检索"]
     A --> C["Sol<br/>常规编码"]
     A --> D["Astra Medium<br/>复杂编码"]
+    A -.->|已授权且适合外发| H["agy<br/>独立模块或测试"]
+    H --> I["协调者审查候选补丁"]
+    H -.->|失败或限流| J["未完成项交回 Codex"]
+    J --> E
+    I --> E
     B --> E["集成改动、测试与复核"]
     C --> E
     D --> E
+    E -->|后续任务就绪| A
     E -->|发现问题| F["负责人修复"]
     F --> E
     E -->|验收通过| G(["交付结果和证据"])
@@ -41,7 +47,7 @@ flowchart TD
     class G done
 ```
 
-协调者只启动任务需要的角色。独立工作可以并行，同一个文件同一时间只有一名写入者。如果 Sol 在实现中发现复杂约束，协调者会先确认它已停写，再让新的 Astra Medium 执行者接手。
+Swarm 不设固定并发上限。任务的依赖、文件冲突、宿主名额、机器负载和服务额度决定当前能并行多少项。每当一个模块通过验收，协调者就可以派发依赖它的下一项工作。如果 Sol 在实现中发现复杂约束，协调者会先确认它已停写，再让新的 Astra Medium 执行者接手。
 
 | 角色 | 默认目标模型 | 典型工作 |
 | --- | --- | --- |
@@ -52,6 +58,27 @@ flowchart TD
 | 独立复核 | `gpt-6.3-astra` | 复现缺陷，检查边界条件，复验修复 |
 
 **独立复核何时介入？** 当你明确要求复核，或任务累计有三名及以上执行者时，由未参与实现的智能体独立验收。发现问题后，负责人修复，复核者重跑本次任务的完整验收集。
+
+## 联动 agy
+
+如果已按上面的步骤安装，可直接跳到环境要求。也可以在本地仓库根目录运行以下命令进行首次安装。已有同名技能时先核对本地差异。
+
+```sh
+dest="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$dest"
+test ! -e "$dest/swarm" && cp -R skills/swarm "$dest/swarm"
+```
+
+需要 macOS 或 Linux、Python 3.10+、Git 和已登录的 `agy`。外部任务使用 agy 的模型与额度。**第一次需要联动时，只需决定这个项目能否外发。** 可以允许此项目、仅允许本次，或指定此项目只用 Codex。已授权项目从首批就会给 agy 分配合适的实现任务。临时停用可说 `$swarm 这次只用 Codex`，原有偏好不变。
+
+```text
+$swarm 给订单报表增加按渠道汇总净额、退款订单去重、逐笔余额和渠道峰值订单。
+先统一渠道名称，再提供汇总入口。覆盖空输入、负数和并列峰值。
+```
+
+在临时 Python 项目中，两个 `gpt-6.2-sol` 任务负责渠道标准化和逐笔余额，三个真实 agy 任务负责净额、退款和峰值。未传并发参数，五项执行时间重叠约 8.87 秒。agy 使用默认配置，响应没有标明实际模型。随后模拟一次 429 限流，空闲的 Sol 接手汇总入口，五个已完成模块全部保留。
+
+**数据范围**　任务说明及选中的读写文件全文会发送给已配置的 Antigravity 服务。请勿包含凭据、原始生产日志或禁止外发的内容。协调者先检查输入，再审阅补丁。预检时与派发时的快照不一致会阻止发送，合入前发现输入变化会阻止覆盖。详见[授权管理、预检与故障恢复](skills/swarm/references/agy.md)。
 
 ## 实跑示例
 
@@ -112,6 +139,6 @@ $swarm 先让一名作者在 store.py 的 LABELS 中新增 'ok': '成功' 并验
 ## 环境与配置
 
 - 可用模型、并发数量和思考档位取决于客户端与账号。可以在请求里指定备选模型。技能不会切换已运行的主会话模型，也不会改动全局配置。
-- 工作流程借鉴了 Antigravity Swarm，使用 Codex 原生子智能体和消息工具。无需安装 Antigravity，不包含其专属消息板或常驻监控界面。
+- 工作流程借鉴了 Antigravity Swarm。只有启用外部任务才需要安装 Antigravity CLI。
 
 [完整分工规则](skills/swarm/SKILL.md) · [工作区隔离与阻塞恢复](skills/swarm/references/operations.md) · [调用策略](skills/swarm/agents/openai.yaml)

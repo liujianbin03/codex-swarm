@@ -1,17 +1,17 @@
 # Swarm for Codex
 
-[简体中文](README.md) · **English**　|　[Quick start](#quick-start) · [Workflow](#workflow) · [Example runs](#example-runs) · [v2.2](https://github.com/liujianbin03/codex-swarm/releases/tag/v2.2)
+[简体中文](README.md) · **English**　|　[Quick start](#quick-start) · [Workflow](#workflow) · [Run with agy](#run-with-agy) · [Example runs](#example-runs) · [v2.4](skills/swarm/SKILL.md)
 
-Use `$swarm` to split a development task across Codex agents. The coordinator picks a model for each assignment, gives each file one writer, and checks that the pieces work together.
+Tell `$swarm` what you want to build. The coordinator tracks dependencies, gives each file one writer, and checks that the pieces work together. In approved projects, v2.4 automatically shares development work between Codex and agy. You can leave the worker count to Swarm.
 
 Updating button labels in three files can go to Sol. Changing a single function to prevent double charges during concurrent retries calls for Astra Medium. **Swarm chooses a model based on what each change needs to get right.**
 
 ## Quick start
 
-In a Codex client that supports subagents, send this prompt to install [v2.2](https://github.com/liujianbin03/codex-swarm/tree/v2.2/skills/swarm).
+Send this prompt in a Codex client that supports subagents to install Swarm from `main`. You can use Codex alone without installing agy.
 
 ```text
-$skill-installer Install https://github.com/liujianbin03/codex-swarm/tree/v2.2/skills/swarm
+$skill-installer Install https://github.com/liujianbin03/codex-swarm/tree/main/skills/swarm
 ```
 
 Open a new chat in your project and start your request with `$swarm`. The skill runs only when explicitly invoked. If it doesn't appear in the skill list, restart Codex and try again.
@@ -26,13 +26,19 @@ the fix, then summarize the changes, test results, and any open issues.
 
 ```mermaid
 flowchart TD
-    A(["Assign tasks and file owners"])
+    A(["Pick ready tasks by dependency and file ownership"])
     A --> B["Terra<br/>Read-only search"]
     A --> C["Sol<br/>Routine code"]
     A --> D["Astra Medium<br/>Complex code"]
+    A -.->|Approved and shareable| H["agy<br/>Standalone code or tests"]
+    H --> I["Coordinator reviews patches"]
+    H -.->|Failure or quota| J["Return unfinished work to Codex"]
+    J --> E
+    I --> E
     B --> E["Integrate, test, and review"]
     C --> E
     D --> E
+    E -->|Dependencies met| A
     E -->|Defect| F["Owner fixes the issue"]
     F --> E
     E -->|Pass| G(["Report results and evidence"])
@@ -42,7 +48,7 @@ flowchart TD
     class G done
 ```
 
-The coordinator starts only the roles a task needs. Independent assignments can run in parallel, but only one agent writes to a given file at a time. If Sol uncovers a more complex constraint, the coordinator confirms Sol has stopped editing before a new Astra Medium agent takes over.
+Swarm sets no fixed concurrency ceiling. Dependencies, conflicting writes, available host slots, machine load and service quotas determine how many tasks can run together. As soon as a module passes its checks, the coordinator can dispatch work that depends on it. If Sol uncovers a more complex constraint, the coordinator confirms Sol has stopped editing before a new Astra Medium agent takes over.
 
 | Role | Target model | Typical work |
 | --- | --- | --- |
@@ -53,6 +59,29 @@ The coordinator starts only the roles a task needs. Independent assignments can 
 | Independent review | `gpt-6.3-astra` | Reproduce bugs, probe edge cases, and verify fixes |
 
 **When does a reviewer join?** If you request independent review or the task uses three or more workers across all stages, an agent who didn't implement the change verifies it. The owner fixes any defects, and the reviewer reruns the full set of acceptance checks for the task.
+
+## Run with agy
+
+Skip this step if you used the quick start above. For a first install from a local checkout, run these commands from the repository root. If you already have Swarm, check your local changes before updating.
+
+```sh
+dest="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$dest"
+test ! -e "$dest/swarm" && cp -R skills/swarm "$dest/swarm"
+```
+
+This requires macOS or Linux, Python 3.10+, Git and a signed-in `agy` CLI. External tasks use agy's model and quota. **The first time a project needs agy, choose whether to share its selected inputs.** Allow the project, allow this request once, or keep the project on Codex alone. In approved projects, agy can start implementing independent modules from the first batch. Say `$swarm Use Codex only this time` to skip agy without changing your preference.
+
+```text
+$swarm Add net sales per channel, unique refunded order IDs, a running
+balance and the highest-value order per channel to the order report.
+Normalize channel names first and expose a summary function. Cover
+empty input, negative amounts and ties.
+```
+
+In a temporary Python project, two `gpt-6.2-sol` tasks handled normalization and running balances. Three live agy tasks handled totals, refunds and peaks. With no worker count supplied, all five overlapped for about 8.87 seconds. The agy jobs used the CLI default and the responses did not identify the model. We then simulated a 429 rate limit. An idle Sol worker took over the summary function and kept all five completed modules.
+
+**Data sharing**　The configured Antigravity service receives the task description and full contents of selected input and target files. Exclude credentials, raw production logs and restricted material. The coordinator checks inputs and reviews proposed patches. The bridge checks for changed inputs before dispatch and again before applying a patch. See the [guide to permissions, checks and recovery in Chinese](skills/swarm/references/agy.md).
 
 ## Example runs
 
@@ -116,6 +145,6 @@ Times are relative to the first author's start and describe this run only. The t
 ## Requirements and configuration
 
 - Available models, concurrency limits, and reasoning settings depend on your client and account. You can name fallback models in your prompt. The skill cannot switch the model of an active chat and does not change global settings.
-- Inspired by Antigravity Swarm, this skill uses native Codex subagents and messaging. It requires no Antigravity installation and does not include its message board or background monitor.
+- The workflow draws on Antigravity Swarm. Only external tasks require the Antigravity CLI.
 
 [Full instructions](skills/swarm/SKILL.md) · [Workspace isolation and recovery](skills/swarm/references/operations.md) · [Invocation policy](skills/swarm/agents/openai.yaml)

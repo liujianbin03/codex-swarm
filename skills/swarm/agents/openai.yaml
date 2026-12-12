@@ -1,6 +1,6 @@
 interface:
-  display_name: "Swarm v2.2"
-  short_description: "按任务复杂度分配编码模型，支持中途升级、并行实现和独立复核"
-  default_prompt: "使用 $swarm 拆分并执行任务，完成集成验证并报告结果。"
+  display_name: "Swarm v2.4"
+  short_description: "自动按依赖分工，在已授权项目中联合 Codex 与 agy 并行开发和复核"
+  default_prompt: "使用 $swarm 自动分工并完成开发、集成与验证，报告实际结果。"
 policy:
   allow_implicit_invocation: false
